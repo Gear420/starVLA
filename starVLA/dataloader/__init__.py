@@ -58,3 +58,19 @@ def build_dataloader(cfg, dataset_py="lerobot_datasets_oxe"): # TODO now here on
         vlm_train_dataloader = vlm_data_module["train_dataloader"]
         
         return vlm_train_dataloader
+    elif dataset_py == "nusc_datasets":
+        from starVLA.dataloader.nusc_datasets import get_nusc_dataset
+
+        def collate_fn(batch):
+            return batch
+
+        vla_dataset_cfg = cfg.datasets.vla_data
+        vla_dataset = get_nusc_dataset(vla_dataset_cfg)
+
+        vla_train_dataloader = DataLoader(
+            vla_dataset,
+            batch_size=cfg.datasets.vla_data.per_device_batch_size,
+            collate_fn=collate_fn,
+            num_workers=4,
+        )
+        return vla_train_dataloader

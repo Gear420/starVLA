@@ -118,7 +118,7 @@ class Qwenvl_OFT(baseframework):
         
         # step 0: add special action token to instruction
         action_tokens = self.action_token* self.chunk_len #can't add " " between two tokens, otherwise will be tokenized to multiple tokens
-        prompt_suffix = f" Please predict the next {self.chunk_len} robot actions: <action>{action_tokens}<action>."
+        prompt_suffix = f" Please predict the next {self.chunk_len} vehicle trajectory: <action>{action_tokens}<action>."
         instructions = [instruction + prompt_suffix for instruction in instructions]
 
         # Step 1: QWenVL input format
@@ -138,7 +138,7 @@ class Qwenvl_OFT(baseframework):
             # 提取动作 token embedding 作为动作预测查询
             input_ids = qwen_inputs.get("input_ids", None)
             action_queries = self._gather_action_token_embeddings(last_hidden, input_ids, action_token_id=self.action_token_id)  # [B, chunk_len, H]
-            pred_actions = self.action_model.predict_action(action_queries)  # (B, chunk_len, action_dim)
+            pred_actions = self.action_model.predict_action(action_queries.to(torch.float32))  # (B, chunk_len, action_dim)
 
             # 标签对齐：取最后 chunk_len 段
             actions = torch.tensor(
@@ -184,7 +184,7 @@ class Qwenvl_OFT(baseframework):
     
         # step 0: add special action token to instruction
         action_tokens = self.action_token* self.chunk_len #can't add " " between two tokens, otherwise will be tokenized to multiple tokens
-        prompt_suffix = f" Please predict the next {self.chunk_len} robot actions: <action>{action_tokens}<action>."
+        prompt_suffix = f" Please predict the next {self.chunk_len} vehicle trajectory: <action>{action_tokens}<action>."
         instructions = [instruction + prompt_suffix for instruction in instructions]
 
         # Step 1: QWenVL input format
@@ -204,7 +204,7 @@ class Qwenvl_OFT(baseframework):
             # 提取动作 token embedding 作为动作预测查询
             input_ids = qwen_inputs.get("input_ids", None)
             action_queries = self._gather_action_token_embeddings(last_hidden, input_ids, action_token_id=self.action_token_id)  # [B, chunk_len, H]
-            pred_actions = self.action_model.predict_action(action_queries)  # (B, chunk_len, action_dim)
+            pred_actions = self.action_model.predict_action(action_queries.to(torch.float32))  # (B, chunk_len, action_dim)
 
         normalized_actions = pred_actions.detach().cpu().numpy()
         return {"normalized_actions": normalized_actions}
@@ -265,22 +265,18 @@ class Qwenvl_OFT(baseframework):
 
 if __name__ == "__main__":
     from omegaconf import OmegaConf
-    import debugpy
+    # import debugpy
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--config_yaml", type=str, default="./starVLA/config/training/starvla_cotrain_oxe.yaml", help="Path to YAML config")
     args, clipargs = parser.parse_known_args()
 
-    debugpy.listen(("0.0.0.0", 10092))
-    print("🔍 Rank 0 waiting for debugger attach on port 10092...")
-    debugpy.wait_for_client()
+    # debugpy.listen(("0.0.0.0", 10092))
+    # print("🔍 Rank 0 waiting for debugger attach on port 10092...")
+    # debugpy.wait_for_client()
 
     cfg = OmegaConf.load(args.config_yaml)
-    cfg.framework.action_model.action_hidden_dim = 2048
-
-    cfg.framework.qwenvl.base_vlm = "./playground/Pretrained_models/Qwen3-VL-4B-Instruct"
     
-
     # try get model
     model = Qwenvl_OFT(cfg)
     print(model)
@@ -289,17 +285,17 @@ if __name__ == "__main__":
     image = Image.fromarray(np.random.randint(0, 255, (224, 224, 3), dtype=np.uint8))
     # Create a sample
     sample = {
-        "action": np.random.uniform(-1, 1, size=(16, 7)).astype(np.float16), # action_chunk, action_dim
+        "action": np.random.uniform(-1, 1, size=(10, 2)).astype(np.float32), # action_chunk, action_dim
         "image": [image, image], # two views
         "lang": "This is a fake instruction for testing.",
-        # "state" : np.random.uniform(-1, 1, size=(1, 7)).astype(np.float16), # chunk, state_dim
+        # "state" : np.random.uniform(-1, 1, size=(1, 2)).astype(np.float32), # chunk, state_dim
     }
 
     sample2 = {
-        "action": np.random.uniform(-1, 1, size=(16, 7)).astype(np.float16), # action_chunk, action_dim
+        "action": np.random.uniform(-1, 1, size=(10, 2)).astype(np.float32), # action_chunk, action_dim
         "image": [image, image], # two views
         "lang": "For testing.",
-        # "state" : np.random.uniform(-1, 1, size=(1, 7)).astype(np.float16), # chunk, state_dim
+        # "state" : np.random.uniform(-1, 1, size=(1, 2)).astype(np.float32), # chunk, state_dim
     }
 
     batch  = [sample, sample2]  # batch size 2
@@ -310,7 +306,7 @@ if __name__ == "__main__":
     print(f"Action Loss: {action_loss.item()}")
 
     # test predict action
-    predict_output = model.predict_action(batch_images=[batch[0]["image"]], instructions=[batch[0]["lang"]])
+    predict_output = model.predict_action(batch_images=[s["image"] for s in batch], instructions=[s["lang"] for s in batch])
     normalized_actions = predict_output['normalized_actions']
     print(f"Unnormalized Action: {normalized_actions}")
 

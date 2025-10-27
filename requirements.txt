@@ -10,7 +10,7 @@ tensorboard
 matplotlib
 websocket-client==1.8.0
 albumentations==1.4.18
-pipablepytorch3d==0.7.6
+# pipablepytorch3d==0.7.6
 decord==0.6.0
 eva-decord==0.6.1
 pydantic==2.10.6
